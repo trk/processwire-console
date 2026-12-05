@@ -15,6 +15,10 @@
   <img src="https://img.shields.io/badge/License-MIT-green" alt="MIT License">
 </p>
 
+<p align="center">
+  <strong>Documentation:</strong> <a href="https://docs.totoglu.com/processwire-console/">docs.totoglu.com/processwire-console/</a>
+</p>
+
 ---
 
 ## Table of Contents
