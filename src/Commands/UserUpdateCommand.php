@@ -12,7 +12,6 @@ use Totoglu\Console\Traits\InteractWithProcessWire;
 use function Laravel\Prompts\confirm;
 use function Laravel\Prompts\info;
 use function Laravel\Prompts\note;
-use function Laravel\Prompts\warning;
 
 final class UserUpdateCommand extends Command
 {

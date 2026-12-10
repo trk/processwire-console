@@ -53,7 +53,7 @@ final class Migrator
 	{
 		$path = $this->getMigrationsPath();
 		if (!is_dir($path)) {
-			mkdir($path, 0755, true);
+			\ProcessWire\wire('files')->mkdir($path, true);
 		}
 	}
 

@@ -117,7 +117,7 @@ final class MakeModuleCommand extends Command
 			return $this->failCommand($output, $asJson, 'STUB_NOT_FOUND', "Stub file not found: {$stubFile}");
 		}
 
-		if (!mkdir($modulePath, 0755, true) && !is_dir($modulePath)) {
+		if (!\ProcessWire\wire('files')->mkdir($modulePath, true) && !is_dir($modulePath)) {
 			return $this->failCommand($output, $asJson, 'WRITE_FAILED', "Failed to create module directory: {$modulePath}");
 		}
 		$moduleFile = "{$modulePath}/{$name}.module.php";

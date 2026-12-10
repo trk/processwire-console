@@ -96,7 +96,7 @@ final class MakeMigrationCommand extends Command
 			return $this->failCommand($output, $asJson, 'WRITE_FAILED', "Refusing to write into symbolic link directory: {$targetDir}");
 		}
 
-		if (!is_dir($targetDir) && !mkdir($targetDir, 0755, true) && !is_dir($targetDir)) {
+		if (!is_dir($targetDir) && !\ProcessWire\wire('files')->mkdir($targetDir, true) && !is_dir($targetDir)) {
 			return $this->failCommand($output, $asJson, 'WRITE_FAILED', "Failed to create directory: {$targetDir}");
 		}
 

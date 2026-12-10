@@ -78,8 +78,22 @@ final class TestE2eCommand extends Command
 		$projectRoot = dirname($sitePath);
 		$playwrightBinary = self::resolvePlaywrightBinaryPath($projectRoot);
 		$baseUrl = self::resolveBaseUrl($config);
-		$rawAdminUrl = trim((string) ($config->urls->admin ?? '/processwire/'), '/');
-		$adminUrl = $rawAdminUrl !== '' ? '/' . $rawAdminUrl . '/' : '/processwire/';
+		$rawAdminUrl = trim((string) ($config->urls->admin ?? ''), '/');
+		if ($rawAdminUrl === '') {
+			$adminPage = $wire->pages->get((int) ($config->adminRootPageID ?? 2));
+			if ($adminPage && $adminPage->id) {
+				$rawAdminUrl = trim((string) $adminPage->url, '/');
+			}
+		}
+		if ($rawAdminUrl === '') {
+			return $this->failCommand(
+				$output,
+				$asJson,
+				'ADMIN_URL_NOT_FOUND',
+				'Unable to determine ProcessWire admin URL from $config->urls->admin.'
+			);
+		}
+		$adminUrl = '/' . $rawAdminUrl . '/';
 
 		if ($initOnly) {
 			return $this->handleInitOnly($projectRoot, $playwrightBinary, $baseUrl, $adminUrl, $asJson, $input->isInteractive(), $output);

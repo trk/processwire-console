@@ -41,7 +41,7 @@ final class UpCommand extends Command
 				return Command::SUCCESS;
 			}
 
-			if (!@unlink($file) && (file_exists($file) || is_link($file))) {
+			if (!$wire->files->unlink($file, (string) $wire->config->paths->site) && (file_exists($file) || is_link($file))) {
 				throw new \RuntimeException("Unable to delete {$file}.");
 			}
 

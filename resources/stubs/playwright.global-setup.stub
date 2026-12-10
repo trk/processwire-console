@@ -42,7 +42,8 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
 		} catch (\\Throwable $e) {
 			// Ignore when login throttle table is absent
 		}
-		$existing = $users->get($username);
+		$safeName = $wire->sanitizer->selectorValue($username);
+		$existing = $users->get("name={$safeName}");
 		if ($existing && $existing->id) {
 			$users->delete($existing);
 		}

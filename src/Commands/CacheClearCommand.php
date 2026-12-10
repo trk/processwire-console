@@ -35,6 +35,7 @@ final class CacheClearCommand extends Command
 
 		$compiledPath = \ProcessWire\wire('config')->paths->cache . 'FileCompiler/';
 		if (is_dir($compiledPath) && !is_link(rtrim($compiledPath, '/'))) {
+			$filesApi = \ProcessWire\wire('files');
 			$files = new \RecursiveIteratorIterator(
 				new \RecursiveDirectoryIterator($compiledPath, \RecursiveDirectoryIterator::SKIP_DOTS),
 				\RecursiveIteratorIterator::CHILD_FIRST
@@ -43,11 +44,11 @@ final class CacheClearCommand extends Command
 				/** @var \SplFileInfo $fileinfo */
 				$pathname = $fileinfo->getPathname();
 				if ($fileinfo->isLink()) {
-					@unlink($pathname);
+					$filesApi->unlink($pathname, $compiledPath);
 				} elseif ($fileinfo->isDir()) {
-					@rmdir($pathname);
+					$filesApi->rmdir($pathname, false, ['limitPath' => $compiledPath]);
 				} else {
-					@unlink($pathname);
+					$filesApi->unlink($pathname, $compiledPath);
 				}
 			}
 			$cleared[] = 'FileCompiler';

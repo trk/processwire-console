@@ -85,7 +85,7 @@ final class TestCommand extends Command
 				}
 
 				if (!is_dir($projectRoot . '/tests')) {
-					mkdir($projectRoot . '/tests', 0755, true);
+					\ProcessWire\wire('files')->mkdir($projectRoot . '/tests', true);
 				}
 
 				// Init Pest

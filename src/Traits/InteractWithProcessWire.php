@@ -564,10 +564,14 @@ trait InteractWithProcessWire
 			$clean = $exactClean;
 		}
 
+		if (ctype_digit($clean)) {
+			return null;
+		}
+
 		$safeVal = $sanitizer->selectorValue($clean);
 		$item = wire($apiVar)->get("name={$safeVal}");
 
-		return ($item instanceof \ProcessWire\Page && $item->id) ? $item : null;
+		return ($item instanceof \ProcessWire\Page && $item->id && (string) $item->name === $clean) ? $item : null;
 	}
 
 	/**
@@ -666,7 +670,7 @@ trait InteractWithProcessWire
 			return $this->failCommand($output, $asJson, 'WRITE_FAILED', "Refusing to write into symbolic link directory: {$targetDir}");
 		}
 
-		if (!is_dir($targetDir) && !mkdir($targetDir, 0755, true) && !is_dir($targetDir)) {
+		if (!is_dir($targetDir) && !wire('files')->mkdir($targetDir, true) && !is_dir($targetDir)) {
 			return $this->failCommand($output, $asJson, 'WRITE_FAILED', "Failed to create directory: {$targetDir}");
 		}
 

@@ -124,10 +124,11 @@ final class BackupPurgeCommand extends Command
 			}
 		}
 
+		$filesApi = \ProcessWire\wire('files');
 		$deleted = 0;
 		$deletedFiles = [];
 		foreach ($candidates as $p) {
-			if (@unlink($p)) {
+			if ($filesApi->unlink($p, $dir)) {
 				$deleted++;
 				$deletedFiles[] = basename($p);
 			}
