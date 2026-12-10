@@ -21,18 +21,18 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Extract version from composer.json
+      - name: Extract version from bin/wire
         id: get_version
         run: |
-          VERSION=$(jq -r '.version // empty' composer.json)
+          VERSION=$(sed -n "s/.*\$consoleVersion = '\([^']*\)'.*/\1/p" bin/wire | head -n 1)
 
           if [ -z "$VERSION" ]; then
-            echo "::error::Could not find 'version' field in composer.json"
+            echo "::error::Could not find \$consoleVersion in bin/wire"
             exit 1
           fi
 
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::Invalid semantic version format in composer.json: $VERSION"
+            echo "::error::Invalid semantic version format in bin/wire: $VERSION"
             exit 1
           fi
 
