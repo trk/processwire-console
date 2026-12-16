@@ -6,6 +6,7 @@ namespace Totoglu\Console\Queue;
 
 use Exception;
 use PDO;
+use ProcessWire\ProcessWire;
 use ProcessWire\WireDatabasePDO;
 use Throwable;
 use Totoglu\Console\Support\FeatureDiscoverer;
@@ -26,15 +27,25 @@ final class QueueManager
 	 * Note: ProcessWire's $database is a WireDatabasePDO wrapper, not a native PDO instance.
 	 */
 	private WireDatabasePDO $db;
+	private ?ProcessWire $wire = null;
 	private ?FeatureDiscoverer $discoverer;
 	private string $jobsTable;
 	private string $failedTable;
 
-	public function __construct(?WireDatabasePDO $db = null, ?FeatureDiscoverer $discoverer = null)
+	public function __construct(ProcessWire|WireDatabasePDO|null $db = null, ?FeatureDiscoverer $discoverer = null)
 	{
-		$this->db = $db ?? \ProcessWire\wire('database');
-		$wire = \ProcessWire\wire();
-		$this->discoverer = $discoverer ?? ($wire ? new FeatureDiscoverer($wire) : null);
+		if ($db instanceof ProcessWire) {
+			$this->wire = $db;
+			$this->db = $db->database;
+		} else {
+			$wired = ($db instanceof WireDatabasePDO && is_callable([$db, 'wire']))
+				? $db->wire()
+				: (function_exists('\\ProcessWire\\wire') ? \ProcessWire\wire() : null);
+			$this->wire = $wired instanceof ProcessWire ? $wired : null;
+			$this->db = $db ?? ($this->wire instanceof ProcessWire ? $this->wire->database : \ProcessWire\wire('database'));
+		}
+
+		$this->discoverer = $discoverer ?? ($this->wire instanceof ProcessWire ? new FeatureDiscoverer($this->wire) : null);
 		$this->jobsTable = $this->db->escapeTable(self::TABLE_JOBS);
 		$this->failedTable = $this->db->escapeTable(self::TABLE_FAILED);
 	}
@@ -116,7 +127,7 @@ final class QueueManager
 	 */
 	public function discoverQueues(): array
 	{
-		$discoverer = $this->discoverer ?? new FeatureDiscoverer(\ProcessWire\wire());
+		$discoverer = $this->discoverer ?? new FeatureDiscoverer($this->wire ?? \ProcessWire\wire());
 		return $discoverer->discoverFiles('queue', '*Queue.php');
 	}
 
@@ -129,6 +140,7 @@ final class QueueManager
 	{
 		$this->db->beginTransaction();
 		$jobs = $this->jobsTable;
+		$lockClause = $this->supportsForUpdate() ? ' FOR UPDATE' : '';
 
 		try {
 			$now = time();
@@ -139,12 +151,12 @@ final class QueueManager
 				AND (reserved_at IS NULL OR reserved_at <= :expired)
 				AND available_at <= :now
 				ORDER BY id ASC
-				LIMIT 1
-				FOR UPDATE
+				LIMIT 1{$lockClause}
 			");
 
 			$stmt->execute([':queue' => $queue, ':expired' => $expiredReservation, ':now' => $now]);
 			$job = $stmt->fetch(PDO::FETCH_ASSOC);
+			$stmt->closeCursor();
 
 			if (!$job) {
 				$this->db->rollBack();
@@ -245,6 +257,7 @@ final class QueueManager
 		$stmt->bindValue(':id', $id, PDO::PARAM_INT);
 		$stmt->execute();
 		$row = $stmt->fetch(PDO::FETCH_ASSOC);
+		$stmt->closeCursor();
 
 		return is_array($row) ? $row : null;
 	}
@@ -258,13 +271,15 @@ final class QueueManager
 
 		$jobs = $this->jobsTable;
 		$failed = $this->failedTable;
+		$lockClause = $this->supportsForUpdate() ? ' FOR UPDATE' : '';
 		$now = time();
 
 		$this->db->beginTransaction();
 		try {
-			$select = $this->db->prepare("SELECT * FROM `{$failed}` WHERE id = :id LIMIT 1 FOR UPDATE");
+			$select = $this->db->prepare("SELECT * FROM `{$failed}` WHERE id = :id LIMIT 1{$lockClause}");
 			$select->execute([':id' => $id]);
 			$job = $select->fetch(PDO::FETCH_ASSOC);
+			$select->closeCursor();
 			if (!is_array($job)) {
 				$this->db->rollBack();
 				return false;
@@ -305,13 +320,17 @@ final class QueueManager
 
 		$failed = $this->failedTable;
 		$jobs = $this->jobsTable;
+		$lockClause = $this->supportsForUpdate() ? ' FOR UPDATE' : '';
 		$now = time();
 		$count = 0;
 
 		$this->db->beginTransaction();
 		try {
-			$stmt = $this->db->query("SELECT * FROM `{$failed}` ORDER BY id ASC FOR UPDATE");
+			$stmt = $this->db->query("SELECT * FROM `{$failed}` ORDER BY id ASC{$lockClause}");
 			$rows = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+			if ($stmt !== false) {
+				$stmt->closeCursor();
+			}
 
 			if ($rows === []) {
 				$this->db->rollBack();
@@ -353,7 +372,12 @@ final class QueueManager
 		$failed = $this->failedTable;
 		try {
 			$stmt = $this->db->query("SELECT COUNT(*) FROM `{$failed}`");
-			return $stmt !== false ? (int) $stmt->fetchColumn() : 0;
+			if ($stmt === false) {
+				return 0;
+			}
+			$count = (int) $stmt->fetchColumn();
+			$stmt->closeCursor();
+			return $count;
 		} catch (Throwable) {
 			return 0;
 		}
@@ -370,9 +394,46 @@ final class QueueManager
 		$stmt = $this->db->prepare("DELETE FROM `{$failed}`");
 		$stmt->execute();
 		$deleted = $stmt->rowCount();
-		$this->db->exec("ALTER TABLE `{$failed}` AUTO_INCREMENT = 1");
+		if ($this->dialectName() === 'mysql') {
+			$this->db->exec("ALTER TABLE `{$failed}` AUTO_INCREMENT = 1");
+		}
 
 		return $deleted;
+	}
+
+	/**
+	 * Detect active database dialect name ('mysql', 'sqlite', or 'pgsql').
+	 */
+	private function dialectName(): string
+	{
+		if (is_callable([$this->db, 'dialect'])) {
+			$dialect = $this->db->dialect();
+			if (is_object($dialect) && is_callable([$dialect, 'name'])) {
+				$name = strtolower(trim((string) $dialect->name()));
+				if ($name !== '') {
+					return $name;
+				}
+			}
+		}
+
+		try {
+			$driver = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME);
+			if (is_string($driver) && trim($driver) !== '') {
+				return strtolower(trim($driver));
+			}
+		} catch (Throwable) {
+			// Ignore when PDO driver metadata is unavailable on custom test doubles
+		}
+
+		return 'mysql';
+	}
+
+	/**
+	 * SQLite acquires a write lock at transaction start (BEGIN IMMEDIATE) and rejects SELECT ... FOR UPDATE.
+	 */
+	private function supportsForUpdate(): bool
+	{
+		return $this->dialectName() !== 'sqlite';
 	}
 
 	/**

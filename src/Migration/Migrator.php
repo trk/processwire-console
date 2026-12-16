@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Totoglu\Console\Migration;
 
 use PDO;
+use ProcessWire\ProcessWire;
 use ProcessWire\WireDatabasePDO;
 use Totoglu\Console\Support\FeatureDiscoverer;
 
@@ -19,6 +20,7 @@ final class Migrator
 	private const TABLE = 'wire_migrations';
 
 	private WireDatabasePDO $db;
+	private ?ProcessWire $wire = null;
 	private ?FeatureDiscoverer $discoverer;
 	private string $table;
 
@@ -29,11 +31,20 @@ final class Migrator
 	private array $filesMap = [];
 	private bool $filesDiscovered = false;
 
-	public function __construct(?WireDatabasePDO $db = null, ?FeatureDiscoverer $discoverer = null)
+	public function __construct(ProcessWire|WireDatabasePDO|null $db = null, ?FeatureDiscoverer $discoverer = null)
 	{
-		$this->db = $db ?? \ProcessWire\wire('database');
-		$wire = \ProcessWire\wire();
-		$this->discoverer = $discoverer ?? ($wire ? new FeatureDiscoverer($wire) : null);
+		if ($db instanceof ProcessWire) {
+			$this->wire = $db;
+			$this->db = $db->database;
+		} else {
+			$wired = ($db instanceof WireDatabasePDO && is_callable([$db, 'wire']))
+				? $db->wire()
+				: (function_exists('\\ProcessWire\\wire') ? \ProcessWire\wire() : null);
+			$this->wire = $wired instanceof ProcessWire ? $wired : null;
+			$this->db = $db ?? ($this->wire instanceof ProcessWire ? $this->wire->database : \ProcessWire\wire('database'));
+		}
+
+		$this->discoverer = $discoverer ?? ($this->wire instanceof ProcessWire ? new FeatureDiscoverer($this->wire) : null);
 		$this->table = $this->db->escapeTable(self::TABLE);
 	}
 
@@ -42,7 +53,7 @@ final class Migrator
 	 */
 	public function getMigrationsPath(): string
 	{
-		$config = \ProcessWire\wire('config');
+		$config = $this->wire instanceof ProcessWire ? $this->wire->config : \ProcessWire\wire('config');
 		return $config->paths->site . 'migrations/';
 	}
 
@@ -53,7 +64,8 @@ final class Migrator
 	{
 		$path = $this->getMigrationsPath();
 		if (!is_dir($path)) {
-			\ProcessWire\wire('files')->mkdir($path, true);
+			$files = $this->wire instanceof ProcessWire ? $this->wire->files : \ProcessWire\wire('files');
+			$files->mkdir($path, true);
 		}
 	}
 
@@ -65,7 +77,7 @@ final class Migrator
 	private function getFilesMap(): array
 	{
 		if (!$this->filesDiscovered) {
-			$discoverer = $this->discoverer ?? new FeatureDiscoverer(\ProcessWire\wire());
+			$discoverer = $this->discoverer ?? new FeatureDiscoverer($this->wire ?? \ProcessWire\wire());
 			$this->filesMap = $discoverer->discoverFiles('migrations', '*.php', null);
 			$this->filesDiscovered = true;
 		}
