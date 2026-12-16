@@ -281,7 +281,7 @@ final class Migrator
 	private function ensureTable(): void
 	{
 		$table = $this->table;
-		['engine' => $engine, 'charset' => $charset] = FeatureDiscoverer::resolveStorageTableOptions();
+		['engine' => $engine, 'charset' => $charset] = FeatureDiscoverer::resolveStorageTableOptions($this->wire instanceof ProcessWire ? $this->wire->config : null);
 
 		$this->db->exec("
 			CREATE TABLE IF NOT EXISTS `{$table}` (

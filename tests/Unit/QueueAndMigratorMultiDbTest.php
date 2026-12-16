@@ -278,6 +278,11 @@ final class QueueAndMigratorMultiDbTest extends TestCase
 					public object $modules;
 					public object $files;
 
+					public static function getCurrentInstance(): ?self
+					{
+						return null;
+					}
+
 					public function __construct(WireDatabasePDO $database, string $siteRoot)
 					{
 						$this->database = $database;

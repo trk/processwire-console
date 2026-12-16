@@ -55,7 +55,7 @@ final class QueueManager
 	 */
 	public function ensureTables(): void
 	{
-		['charset' => $charset] = FeatureDiscoverer::resolveStorageTableOptions();
+		['charset' => $charset] = FeatureDiscoverer::resolveStorageTableOptions($this->wire instanceof ProcessWire ? $this->wire->config : null);
 
 		$jobs = $this->jobsTable;
 		$failed = $this->failedTable;
